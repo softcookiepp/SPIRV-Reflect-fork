@@ -14,6 +14,7 @@
  limitations under the License.
 */
 
+#define SPIRV_REFLECT_DISABLE_CPP_BINDINGS
 #include "spirv_reflect.h"
 
 #include <assert.h>

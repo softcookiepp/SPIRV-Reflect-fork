@@ -38,8 +38,13 @@ VERSION HISTORY
 #endif
 
 
+#if defined(__cplusplus)
+#include <cstdint>
+#include <cstring>
+#else
 #include <stdint.h>
 #include <string.h>
+#endif
 
 #ifdef _MSC_VER
   #define SPV_REFLECT_DEPRECATED(msg_str) __declspec(deprecated("This symbol is deprecated. Details: " msg_str))
@@ -1655,10 +1660,10 @@ const char* spvReflectBlockVariableTypeName(
 );
 
 #if defined(__cplusplus)
-};
+} // extern "C"
 #endif
 
-#if defined(__cplusplus) && !defined(SPIRV_REFLECT_DISABLE_CPP_BINDINGS)
+#if !defined(SPIRV_REFLECT_DISABLE_CPP_BINDINGS)
 #include <cstdlib>
 #include <string>
 #include <vector>
@@ -2529,7 +2534,20 @@ inline SpvReflectResult ShaderModule::ChangeOutputVariableLocation(
 }
 
 } // namespace spv_reflect
-#endif // defined(__cplusplus) && !defined(SPIRV_REFLECT_DISABLE_CPP_WRAPPER)
+
+// Wrap C implementation for correct linkage when included from C++ TUs
+// Only include if not already provided by the build system (SPIRV_REFLECT_HEADER_ONLY)
+#if !defined(SPIRV_REFLECT_HEADER_ONLY)
+#if defined(__cplusplus)
+extern "C" {
+#endif
+#include "spirv_reflect.c"
+#if defined(__cplusplus)
+}
+#endif
+#endif
+
+#endif // !defined(SPIRV_REFLECT_DISABLE_CPP_BINDINGS)
 #endif // SPIRV_REFLECT_H
 
 // clang-format on

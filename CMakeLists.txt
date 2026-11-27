@@ -23,17 +23,19 @@ endif()
 
 if (SPIRV_REFLECT_EXECUTABLE)
     # ==========================================================================
-    # Compile spirv_reflect.c as C
+    # Compile (spirv_reflect.c is included by spirv_reflect.h)
     # ==========================================================================
     add_executable(spirv-reflect ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp
-                                 ${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.h
-                                 ${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.c
-                                 ${CMAKE_CURRENT_SOURCE_DIR}/examples/arg_parser.h
-                                 ${CMAKE_CURRENT_SOURCE_DIR}/examples/arg_parser.cpp
-                                 ${CMAKE_CURRENT_SOURCE_DIR}/examples/common.h
-                                 ${CMAKE_CURRENT_SOURCE_DIR}/examples/common.cpp
-                                 ${CMAKE_CURRENT_SOURCE_DIR}/common/output_stream.h
-                                 ${CMAKE_CURRENT_SOURCE_DIR}/common/output_stream.cpp)
+                                  ${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.h
+                                  ${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.c
+                                  ${CMAKE_CURRENT_SOURCE_DIR}/examples/arg_parser.h
+                                  ${CMAKE_CURRENT_SOURCE_DIR}/examples/arg_parser.cpp
+                                  ${CMAKE_CURRENT_SOURCE_DIR}/examples/common.h
+                                  ${CMAKE_CURRENT_SOURCE_DIR}/examples/common.cpp
+                                  ${CMAKE_CURRENT_SOURCE_DIR}/common/output_stream.h
+                                  ${CMAKE_CURRENT_SOURCE_DIR}/common/output_stream.cpp)
+    target_compile_definitions(spirv-reflect PRIVATE
+        SPIRV_REFLECT_HEADER_ONLY)
     target_compile_options(spirv-reflect PRIVATE
         $<$<CXX_COMPILER_ID:MSVC>:/W4 /WX>
         $<$<CXX_COMPILER_ID:GNU>:-Wall -Wextra -Wpedantic -Werror>
@@ -52,36 +54,6 @@ if (SPIRV_REFLECT_EXECUTABLE)
     if(SPIRV_REFLECT_INSTALL)
         install(TARGETS spirv-reflect RUNTIME DESTINATION bin)
     endif()
-
-    # ==========================================================================
-    # Compile spirv_reflect.c as C++
-    # ==========================================================================
-    add_executable(spirv-reflect-pp ${CMAKE_CURRENT_SOURCE_DIR}/main.cpp
-                                    ${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.h
-                                    ${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.cpp
-                                    ${CMAKE_CURRENT_SOURCE_DIR}/examples/arg_parser.h
-                                    ${CMAKE_CURRENT_SOURCE_DIR}/examples/arg_parser.cpp
-                                    ${CMAKE_CURRENT_SOURCE_DIR}/examples/common.h
-                                    ${CMAKE_CURRENT_SOURCE_DIR}/examples/common.cpp
-                                    ${CMAKE_CURRENT_SOURCE_DIR}/common/output_stream.h
-                                    ${CMAKE_CURRENT_SOURCE_DIR}/common/output_stream.cpp)
-    target_compile_options(spirv-reflect-pp PRIVATE
-        $<$<CXX_COMPILER_ID:MSVC>:/W4 /WX>
-        $<$<CXX_COMPILER_ID:GNU>:-Wall -Wextra -Wpedantic -Werror>
-        $<$<CXX_COMPILER_ID:Clang>:-Wall -Wextra -Wpedantic -Werror>
-        $<$<CXX_COMPILER_ID:AppleClang>:-Wall -Wextra -Wpedantic -Werror>)
-    if (SPIRV_REFLECT_ENABLE_ASSERTS)
-        target_compile_definitions(spirv-reflect-pp PRIVATE SPIRV_REFLECT_ENABLE_ASSERTS)
-    endif()
-    set_target_properties(spirv-reflect-pp PROPERTIES CXX_STANDARD 11)
-    target_include_directories(spirv-reflect-pp PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
-    if(WIN32)
-        target_compile_definitions(spirv-reflect-pp PRIVATE _CRT_SECURE_NO_WARNINGS)
-    endif()
-
-    if(SPIRV_REFLECT_INSTALL)
-        install(TARGETS spirv-reflect-pp RUNTIME DESTINATION bin)
-    endif()
 endif()
 
 if (SPIRV_REFLECT_EXAMPLES)
@@ -96,16 +68,17 @@ if (SPIRV_REFLECT_BUILD_TESTS)
     SET(gtest_force_shared_crt ON CACHE BOOL "Enable DLL for C runtime libraries on Windows" FORCE)
 
     add_subdirectory(third_party/googletest)
-	add_executable(test-spirv-reflect ${CMAKE_CURRENT_SOURCE_DIR}/tests/test-spirv-reflect.cpp
-                                      ${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.h
-                                      ${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.c
-                                      ${CMAKE_CURRENT_SOURCE_DIR}/common/output_stream.h
-                                      ${CMAKE_CURRENT_SOURCE_DIR}/common/output_stream.cpp)
+    add_executable(test-spirv-reflect ${CMAKE_CURRENT_SOURCE_DIR}/tests/test-spirv-reflect.cpp
+                                       ${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.h
+                                       ${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.c
+                                       ${CMAKE_CURRENT_SOURCE_DIR}/common/output_stream.h
+                                       ${CMAKE_CURRENT_SOURCE_DIR}/common/output_stream.cpp)
     set_target_properties(test-spirv-reflect PROPERTIES
                           RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}
                           CXX_STANDARD 11)
     target_compile_definitions(test-spirv-reflect PRIVATE
-                               $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>)
+                               $<$<CXX_COMPILER_ID:MSVC>:_CRT_SECURE_NO_WARNINGS>
+                               SPIRV_REFLECT_HEADER_ONLY)
     target_link_libraries(test-spirv-reflect gtest_main)
     target_include_directories(test-spirv-reflect PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
     add_custom_command(TARGET test-spirv-reflect POST_BUILD
@@ -114,13 +87,16 @@ if (SPIRV_REFLECT_BUILD_TESTS)
 endif()
 
 if(SPIRV_REFLECT_STATIC_LIB)
-    add_library(spirv-reflect-static STATIC ${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.h
-                                     ${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.c)
+    add_library(spirv-reflect-static STATIC ${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.c
+                                            ${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.h)
 
     target_include_directories(spirv-reflect-static
                                PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
     set_target_properties(spirv-reflect-static PROPERTIES PUBLIC_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.h")
+
+    target_compile_definitions(spirv-reflect-static PRIVATE
+                               SPIRV_REFLECT_HEADER_ONLY)
 
     if(SPIRV_REFLECT_INSTALL)
         install(TARGETS spirv-reflect-static
@@ -131,11 +107,14 @@ if(SPIRV_REFLECT_STATIC_LIB)
 endif()
 
 if(SPIRV_REFLECT_SHARED_LIB)
-    add_library(spirv-reflect-shared SHARED ${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.h
-                                     ${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.c)
+    add_library(spirv-reflect-shared SHARED ${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.c
+                                            ${CMAKE_CURRENT_SOURCE_DIR}/spirv_reflect.h)
 
     target_include_directories(spirv-reflect-shared
                                PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
+    target_compile_definitions(spirv-reflect-shared PRIVATE
+                               SPIRV_REFLECT_HEADER_ONLY)
 
     set_target_properties(spirv-reflect-shared PROPERTIES
                           OUTPUT_NAME spirv-reflect

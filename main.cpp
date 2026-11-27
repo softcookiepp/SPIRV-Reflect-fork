@@ -14,6 +14,9 @@
  limitations under the License.
 */
 
+// This TU compiles spirv_reflect.c directly, so prevent the header from
+// duplicating the C implementation. (Defined in CMakeLists.txt)
+
 #include <cstdint>
 #include <cstdio>
 #if defined(WIN32)

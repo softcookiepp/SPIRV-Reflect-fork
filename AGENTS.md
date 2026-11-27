@@ -7,18 +7,17 @@ A lightweight C/C++ library for reflecting on compiled SPIR-V shader bytecode, p
 ## 1. Project Structure
 
 ```
-spirv_reflect.h          # Public header — enums, structs, C API + C++ wrapper
+spirv_reflect.h          # C++-only header — enums, structs, C API, C++ wrapper
 spirv_reflect.c          # C implementation (~6200 lines)
-spirv_reflect.cpp        # Thin wrapper that #includes spirv_reflect.c for C++ builds
 main.cpp                 # CLI tool driver (spirv-reflect executable)
 CMakeLists.txt           # Build configuration (CMake ≥ 3.16)
 examples/                # Sample programs demonstrating API usage
 tests/                   # googletest suite + test shaders
   glsl/                  # GLSL → SPIR-V test cases
-  hlsl/                  # HLSL → SPIR-V test cases
+  hlsl/                   # HLSL → SPIR-V test cases
   interface/             # Interface variable tests
   push_constants/        # Push constant layout tests
-  raytrace/              # Ray-tracing descriptor tests
+  raytrace/               # Ray-tracing descriptor tests
   mesh_shader_ext/       # Mesh-shader extension tests
   ...
 third_party/googletest/  # googletest submodule
@@ -26,7 +25,7 @@ include/spirv/unified1/  # Vendored spirv.h
 common/                  # Shared CLI helpers (output_stream)
 ```
 
-The entire reflection engine lives in `spirv_reflect.c` + `spirv_reflect.h`. `spirv_reflect.cpp` simply `#include`s the C file so that projects compiling as C++ can link a single object file.
+The entire reflection engine lives in `spirv_reflect.c` + `spirv_reflect.h`. The header is **C++-only**: it pulls in `<cstdint>`, `<cstring>`, and the C++ wrapper (`spv_reflect::ShaderModule`). `spirv_reflect.c` is compiled separately (as C) and included by the header in non-header-only TUs.
 
 ---
 
@@ -69,6 +68,22 @@ Only `spirv.h` is needed. By default the vendored copy in `include/spirv/unified
 ```cmake
 target_compile_definitions(my_target PUBLIC SPIRV_REFLECT_USE_SYSTEM_SPIRV_H)
 ```
+
+## Architecture: C++-only header
+
+`spirv_reflect.h` is now C++-only. It uses `<cstdint>` and `<cstring>`, and always includes the `spv_reflect::ShaderModule` C++ wrapper (disable with `#define SPIRV_REFLECT_DISABLE_CPP_BINDINGS` before including). The C API functions (`spvReflect*`) are declared with `extern "C"` linkage for C++ callers.
+
+`spirv_reflect.c` is compiled as C. It defines `SPIRV_REFLECT_DISABLE_CPP_BINDINGS` before including the header to prevent the C++ wrapper from being compiled in C. The header includes `spirv_reflect.c` at the bottom (wrapped in `extern "C"` for C++ TUs), unless `SPIRV_REFLECT_HEADER_ONLY` is defined.
+
+```
+spirv_reflect.h
+├── C enums & structs (C-compatible POD)
+├── C API declarations (extern "C")
+├── spv_reflect::ShaderModule C++ wrapper
+└── #include "spirv_reflect.c"  [if !SPIRV_REFLECT_HEADER_ONLY]
+```
+
+C callers include only `spirv_reflect.h` (gets structs + C API declarations). C++ callers get the wrapper too. The C implementation is compiled in exactly one TU per target via `SPIRV_REFLECT_HEADER_ONLY`.
 
 ---
 
@@ -194,7 +209,7 @@ Disable with `#define SPIRV_REFLECT_DISABLE_CPP_BINDINGS` before including the h
 
 Can also read SPIR-V from stdin if no file argument is provided.
 
-Two executable targets: `spirv-reflect` (C backend) and `spirv-reflect-pp` (C++ backend via `spirv_reflect.cpp`).
+Single executable target: `spirv-reflect`.
 
 ---
 
@@ -263,7 +278,9 @@ spvReflectEnumeratePushConstantBlocks(&module, &pc_count, NULL);
 
 ## 8. Coding Conventions
 
-- **File naming:** `.h` / `.c` for C, `.cpp` for C++ wrappers and CLI
+- **File naming:** `.h` / `.c` for implementation, `.cpp` for C++ wrappers and CLI
+- **Header:** `spirv_reflect.h` is C++-only (`<cstdint>`, `<cstring>`, C++ wrapper). `#include "spirv_reflect.c"` at the bottom unless `SPIRV_REFLECT_HEADER_ONLY` is defined.
+- `spirv_reflect.c` defines `SPIRV_REFLECT_DISABLE_CPP_BINDINGS` before including the header to skip the C++ wrapper in C builds.
 - **Naming:** `spvReflect*` prefix for public API, `SpvReflect*` for types
 - **Style:** clang-format compatible; the CLI target compiles with `-Wall -Wextra -Wpedantic -Werror`
 - **Windows:** `_CRT_SECURE_NO_WARNINGS` suppresses MSVC C4996 on standard C functions
@@ -319,10 +336,9 @@ spvReflectEnumeratePushConstantBlocks(&module, &pc_count, NULL);
 
 | File | Lines | Purpose |
 |---|---|---|
-| `spirv_reflect.h` | ~2535 | Public API — enums, structs, C functions, C++ wrapper |
-| `spirv_reflect.c` | ~6162 | Full reflection implementation |
-| `spirv_reflect.cpp` | 4 | `#include "spirv_reflect.c"` for C++ builds |
-| `main.cpp` | ~211 | CLI tool |
+| `spirv_reflect.h` | ~2540 | C++-only header — enums, structs, C API declarations, C++ wrapper, C impl include |
+| `spirv_reflect.c` | ~6162 | Full reflection implementation (compiled as C) |
+| `main.cpp` | ~215 | CLI tool |
 | `common/output_stream.h` | — | YAML/text output helpers |
 | `examples/main_descriptors.cpp` | — | Descriptor layout generation demo |
 | `examples/main_io_variables.cpp` | — | Vertex input state demo |
