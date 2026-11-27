@@ -1670,9 +1670,108 @@ const char* spvReflectBlockVariableTypeName(
 
 namespace spv_reflect {
 
-/*! \class ShaderModule
+// ============================================================================
+// RAII wrapper types — thin views over C structs, non-owning
+// ============================================================================
 
-*/
+// DescriptorBinding: view over a single descriptor binding
+class DescriptorBinding {
+public:
+  explicit DescriptorBinding(const SpvReflectDescriptorBinding* p) : p_(p) {}
+  const SpvReflectDescriptorBinding* ptr() const { return p_; }
+  const SpvReflectDescriptorBinding* operator->() const { return p_; }
+  const SpvReflectDescriptorBinding& operator*() const { return *p_; }
+  explicit operator bool() const { return p_ != nullptr; }
+  const char* name() const { return p_ && p_->name ? p_->name : nullptr; }
+  uint32_t binding() const { return p_ ? p_->binding : UINT32_MAX; }
+  uint32_t set() const { return p_ ? p_->set : UINT32_MAX; }
+  SpvReflectDescriptorType descriptor_type() const { return p_ ? p_->descriptor_type : SPV_REFLECT_DESCRIPTOR_TYPE_SAMPLER; }
+  SpvReflectResourceType resource_type() const { return p_ ? p_->resource_type : SPV_REFLECT_RESOURCE_FLAG_UNDEFINED; }
+  bool is_sampler() const { return resource_type() == SPV_REFLECT_RESOURCE_FLAG_SAMPLER; }
+  bool is_cbv() const { return resource_type() == SPV_REFLECT_RESOURCE_FLAG_CBV; }
+  bool is_srv() const { return resource_type() == SPV_REFLECT_RESOURCE_FLAG_SRV; }
+  bool is_uav() const { return resource_type() == SPV_REFLECT_RESOURCE_FLAG_UAV; }
+  const SpvReflectBlockVariable* block() const { return p_ ? &p_->block : nullptr; }
+  const SpvReflectImageTraits* image() const { return p_ ? &p_->image : nullptr; }
+  const SpvReflectBindingArrayTraits* array() const { return p_ ? &p_->array : nullptr; }
+  uint32_t count() const { return p_ ? p_->count : 0; }
+  bool accessed() const { return p_ ? p_->accessed : false; }
+  const SpvReflectDescriptorBinding* uav_counter_binding() const { return p_ ? p_->uav_counter_binding : nullptr; }
+  uint32_t uav_counter_id() const { return p_ ? p_->uav_counter_id : 0; }
+private:
+  const SpvReflectDescriptorBinding* p_;
+};
+
+// DescriptorSet: view over a descriptor set
+class DescriptorSet {
+public:
+  explicit DescriptorSet(const SpvReflectDescriptorSet* p) : p_(p) {}
+  const SpvReflectDescriptorSet* ptr() const { return p_; }
+  const SpvReflectDescriptorSet* operator->() const { return p_; }
+  const SpvReflectDescriptorSet& operator*() const { return *p_; }
+  explicit operator bool() const { return p_ != nullptr; }
+  uint32_t set() const { return p_ ? p_->set : UINT32_MAX; }
+  uint32_t binding_count() const { return p_ ? p_->binding_count : 0; }
+  std::vector<DescriptorBinding> bindings() const {
+    std::vector<DescriptorBinding> out;
+    if (p_) {
+      out.reserve(p_->binding_count);
+      for (uint32_t i = 0; i < p_->binding_count; ++i) {
+        out.emplace_back(p_->bindings[i]);
+      }
+    }
+    return out;
+  }
+private:
+  const SpvReflectDescriptorSet* p_;
+};
+
+// InterfaceVariable: view over input/output interface variable
+class InterfaceVariable {
+public:
+  explicit InterfaceVariable(const SpvReflectInterfaceVariable* p) : p_(p) {}
+  const SpvReflectInterfaceVariable* ptr() const { return p_; }
+  const SpvReflectInterfaceVariable* operator->() const { return p_; }
+  const SpvReflectInterfaceVariable& operator*() const { return *p_; }
+  explicit operator bool() const { return p_ != nullptr; }
+  const char* name() const { return p_ && p_->name ? p_->name : nullptr; }
+  uint32_t location() const { return p_ ? p_->location : UINT32_MAX; }
+  const char* semantic() const { return p_ && p_->semantic ? p_->semantic : nullptr; }
+  SpvStorageClass storage_class() const { return p_ ? p_->storage_class : (SpvStorageClass)0; }
+  int built_in() const { return p_ ? p_->built_in : -1; }
+  SpvReflectFormat format() const { return p_ ? p_->format : SPV_REFLECT_FORMAT_UNDEFINED; }
+  SpvReflectTypeDescription* type_description() const { return p_ ? p_->type_description : nullptr; }
+  SpvReflectInterfaceVariable* members() const { return p_ ? p_->members : nullptr; }
+  uint32_t member_count() const { return p_ ? p_->member_count : 0; }
+private:
+  const SpvReflectInterfaceVariable* p_;
+};
+
+// BlockVariable: view over push constant / uniform block variable
+class BlockVariable {
+public:
+  explicit BlockVariable(const SpvReflectBlockVariable* p) : p_(p) {}
+  const SpvReflectBlockVariable* ptr() const { return p_; }
+  const SpvReflectBlockVariable* operator->() const { return p_; }
+  const SpvReflectBlockVariable& operator*() const { return *p_; }
+  explicit operator bool() const { return p_ != nullptr; }
+  const char* name() const { return p_ && p_->name ? p_->name : nullptr; }
+  uint32_t offset() const { return p_ ? p_->offset : UINT32_MAX; }
+  uint32_t size() const { return p_ ? p_->size : 0; }
+  uint32_t padded_size() const { return p_ ? p_->padded_size : 0; }
+  SpvReflectBlockVariable* members() const { return p_ ? p_->members : nullptr; }
+  uint32_t member_count() const { return p_ ? p_->member_count : 0; }
+  SpvReflectTypeDescription* type_description() const { return p_ ? p_->type_description : nullptr; }
+  const SpvReflectNumericTraits* numeric() const { return p_ ? &p_->numeric : nullptr; }
+  const SpvReflectArrayTraits* array() const { return p_ ? &p_->array : nullptr; }
+  SpvReflectDecorationFlags decoration_flags() const { return p_ ? p_->decoration_flags : (SpvReflectDecorationFlags)0; }
+private:
+  const SpvReflectBlockVariable* p_;
+};
+
+// ============================================================================
+// ShaderModule
+// ============================================================================
 class ShaderModule {
 public:
   ShaderModule();
@@ -1761,6 +1860,61 @@ public:
   SpvReflectResult ChangeDescriptorSetNumber(const SpvReflectDescriptorSet* p_set, uint32_t new_set_number = SPV_REFLECT_SET_NUMBER_DONT_CHANGE);
   SpvReflectResult ChangeInputVariableLocation(const SpvReflectInterfaceVariable* p_input_variable, uint32_t new_location);
   SpvReflectResult ChangeOutputVariableLocation(const SpvReflectInterfaceVariable* p_output_variable, uint32_t new_location);
+
+  // ---- C++-style enumerate methods returning typed views ----
+
+  /// Enumerate all descriptor bindings as typed views.
+  std::vector<DescriptorBinding> DescriptorBindings() const;
+
+  /// Enumerate descriptor bindings for a specific entry point.
+  std::vector<DescriptorBinding> DescriptorBindings(const char* entry_point) const;
+
+  /// Enumerate all descriptor sets as typed views.
+  std::vector<DescriptorSet> DescriptorSets() const;
+
+  /// Enumerate descriptor sets for a specific entry point.
+  std::vector<DescriptorSet> DescriptorSets(const char* entry_point) const;
+
+  /// Enumerate all interface variables.
+  std::vector<InterfaceVariable> InterfaceVariables() const;
+
+  /// Enumerate interface variables for a specific entry point.
+  std::vector<InterfaceVariable> InterfaceVariables(const char* entry_point) const;
+
+  /// Enumerate input variables as typed views.
+  std::vector<InterfaceVariable> InputVariables() const;
+
+  /// Enumerate input variables for a specific entry point.
+  std::vector<InterfaceVariable> InputVariables(const char* entry_point) const;
+
+  /// Enumerate output variables as typed views.
+  std::vector<InterfaceVariable> OutputVariables() const;
+
+  /// Enumerate output variables for a specific entry point.
+  std::vector<InterfaceVariable> OutputVariables(const char* entry_point) const;
+
+  /// Enumerate push constant blocks as typed views.
+  std::vector<BlockVariable> PushConstantBlocks() const;
+
+  /// Enumerate push constant blocks for a specific entry point.
+  std::vector<BlockVariable> PushConstantBlocks(const char* entry_point) const;
+
+  /// Enumerate specialization constants (raw pointers, same as legacy API).
+  std::vector<const SpvReflectSpecializationConstant*> SpecializationConstants() const;
+
+  /// Enumerate entry points (raw pointers, same as legacy API).
+  std::vector<const SpvReflectEntryPoint*> EntryPoints() const;
+
+  // ---- Helper free functions ----
+
+  /// Human-readable descriptor type name.
+  static const char* DescriptorTypeName(SpvReflectDescriptorType type);
+
+  /// Human-readable descriptor type name with friendly aliases.
+  static const char* ResourceTypeName(SpvReflectResourceType type);
+
+  /// Human-readable shader stage name.
+  static const char* ShaderStageName(SpvReflectShaderStageFlagBits stage);
 
 private:
   // Make noncopyable
@@ -2531,6 +2685,237 @@ inline SpvReflectResult ShaderModule::ChangeOutputVariableLocation(
     &m_module,
     p_output_variable,
     new_location);
+}
+
+// =================================================================================================
+// ShaderModule C++ enumerate helpers
+// =================================================================================================
+
+inline std::vector<DescriptorBinding> ShaderModule::DescriptorBindings() const {
+  std::vector<DescriptorBinding> out;
+  uint32_t count = 0;
+  spvReflectEnumerateDescriptorBindings(&m_module, &count, nullptr);
+  out.reserve(count);
+  for (uint32_t i = 0; i < count; ++i) {
+    SpvReflectDescriptorBinding* p = nullptr;
+    spvReflectEnumerateDescriptorBindings(&m_module, &count, &p);
+    out.emplace_back(p);
+  }
+  return out;
+}
+
+inline std::vector<DescriptorBinding> ShaderModule::DescriptorBindings(const char* entry_point) const {
+  std::vector<DescriptorBinding> out;
+  uint32_t count = 0;
+  spvReflectEnumerateEntryPointDescriptorBindings(&m_module, entry_point, &count, nullptr);
+  out.reserve(count);
+  for (uint32_t i = 0; i < count; ++i) {
+    SpvReflectDescriptorBinding* p = nullptr;
+    spvReflectEnumerateEntryPointDescriptorBindings(&m_module, entry_point, &count, &p);
+    out.emplace_back(p);
+  }
+  return out;
+}
+
+inline std::vector<DescriptorSet> ShaderModule::DescriptorSets() const {
+  std::vector<DescriptorSet> out;
+  uint32_t count = 0;
+  spvReflectEnumerateDescriptorSets(&m_module, &count, nullptr);
+  out.reserve(count);
+  for (uint32_t i = 0; i < count; ++i) {
+    SpvReflectDescriptorSet* p = nullptr;
+    spvReflectEnumerateDescriptorSets(&m_module, &count, &p);
+    out.emplace_back(p);
+  }
+  return out;
+}
+
+inline std::vector<DescriptorSet> ShaderModule::DescriptorSets(const char* entry_point) const {
+  std::vector<DescriptorSet> out;
+  uint32_t count = 0;
+  spvReflectEnumerateEntryPointDescriptorSets(&m_module, entry_point, &count, nullptr);
+  out.reserve(count);
+  for (uint32_t i = 0; i < count; ++i) {
+    SpvReflectDescriptorSet* p = nullptr;
+    spvReflectEnumerateEntryPointDescriptorSets(&m_module, entry_point, &count, &p);
+    out.emplace_back(p);
+  }
+  return out;
+}
+
+inline std::vector<InterfaceVariable> ShaderModule::InterfaceVariables() const {
+  std::vector<InterfaceVariable> out;
+  uint32_t count = 0;
+  spvReflectEnumerateInterfaceVariables(&m_module, &count, nullptr);
+  out.reserve(count);
+  for (uint32_t i = 0; i < count; ++i) {
+    SpvReflectInterfaceVariable* p = nullptr;
+    spvReflectEnumerateInterfaceVariables(&m_module, &count, &p);
+    out.emplace_back(p);
+  }
+  return out;
+}
+
+inline std::vector<InterfaceVariable> ShaderModule::InterfaceVariables(const char* entry_point) const {
+  std::vector<InterfaceVariable> out;
+  uint32_t count = 0;
+  spvReflectEnumerateEntryPointInterfaceVariables(&m_module, entry_point, &count, nullptr);
+  out.reserve(count);
+  for (uint32_t i = 0; i < count; ++i) {
+    SpvReflectInterfaceVariable* p = nullptr;
+    spvReflectEnumerateEntryPointInterfaceVariables(&m_module, entry_point, &count, &p);
+    out.emplace_back(p);
+  }
+  return out;
+}
+
+inline std::vector<InterfaceVariable> ShaderModule::InputVariables() const {
+  std::vector<InterfaceVariable> out;
+  uint32_t count = 0;
+  spvReflectEnumerateInputVariables(&m_module, &count, nullptr);
+  out.reserve(count);
+  for (uint32_t i = 0; i < count; ++i) {
+    SpvReflectInterfaceVariable* p = nullptr;
+    spvReflectEnumerateInputVariables(&m_module, &count, &p);
+    out.emplace_back(p);
+  }
+  return out;
+}
+
+inline std::vector<InterfaceVariable> ShaderModule::InputVariables(const char* entry_point) const {
+  std::vector<InterfaceVariable> out;
+  uint32_t count = 0;
+  spvReflectEnumerateEntryPointInputVariables(&m_module, entry_point, &count, nullptr);
+  out.reserve(count);
+  for (uint32_t i = 0; i < count; ++i) {
+    SpvReflectInterfaceVariable* p = nullptr;
+    spvReflectEnumerateEntryPointInputVariables(&m_module, entry_point, &count, &p);
+    out.emplace_back(p);
+  }
+  return out;
+}
+
+inline std::vector<InterfaceVariable> ShaderModule::OutputVariables() const {
+  std::vector<InterfaceVariable> out;
+  uint32_t count = 0;
+  spvReflectEnumerateOutputVariables(&m_module, &count, nullptr);
+  out.reserve(count);
+  for (uint32_t i = 0; i < count; ++i) {
+    SpvReflectInterfaceVariable* p = nullptr;
+    spvReflectEnumerateOutputVariables(&m_module, &count, &p);
+    out.emplace_back(p);
+  }
+  return out;
+}
+
+inline std::vector<InterfaceVariable> ShaderModule::OutputVariables(const char* entry_point) const {
+  std::vector<InterfaceVariable> out;
+  uint32_t count = 0;
+  spvReflectEnumerateEntryPointOutputVariables(&m_module, entry_point, &count, nullptr);
+  out.reserve(count);
+  for (uint32_t i = 0; i < count; ++i) {
+    SpvReflectInterfaceVariable* p = nullptr;
+    spvReflectEnumerateEntryPointOutputVariables(&m_module, entry_point, &count, &p);
+    out.emplace_back(p);
+  }
+  return out;
+}
+
+inline std::vector<BlockVariable> ShaderModule::PushConstantBlocks() const {
+  std::vector<BlockVariable> out;
+  uint32_t count = 0;
+  spvReflectEnumeratePushConstantBlocks(&m_module, &count, nullptr);
+  out.reserve(count);
+  for (uint32_t i = 0; i < count; ++i) {
+    SpvReflectBlockVariable* p = nullptr;
+    spvReflectEnumeratePushConstantBlocks(&m_module, &count, &p);
+    out.emplace_back(p);
+  }
+  return out;
+}
+
+inline std::vector<BlockVariable> ShaderModule::PushConstantBlocks(const char* entry_point) const {
+  std::vector<BlockVariable> out;
+  uint32_t count = 0;
+  spvReflectEnumerateEntryPointPushConstantBlocks(&m_module, entry_point, &count, nullptr);
+  out.reserve(count);
+  for (uint32_t i = 0; i < count; ++i) {
+    SpvReflectBlockVariable* p = nullptr;
+    spvReflectEnumerateEntryPointPushConstantBlocks(&m_module, entry_point, &count, &p);
+    out.emplace_back(p);
+  }
+  return out;
+}
+
+inline std::vector<const SpvReflectSpecializationConstant*> ShaderModule::SpecializationConstants() const {
+  std::vector<const SpvReflectSpecializationConstant*> out;
+  uint32_t count = 0;
+  spvReflectEnumerateSpecializationConstants(&m_module, &count, nullptr);
+  out.reserve(count);
+  for (uint32_t i = 0; i < count; ++i) {
+    SpvReflectSpecializationConstant* p = nullptr;
+    spvReflectEnumerateSpecializationConstants(&m_module, &count, &p);
+    out.push_back(p);
+  }
+  return out;
+}
+
+inline std::vector<const SpvReflectEntryPoint*> ShaderModule::EntryPoints() const {
+  std::vector<const SpvReflectEntryPoint*> out;
+  out.reserve(m_module.entry_point_count);
+  for (uint32_t i = 0; i < m_module.entry_point_count; ++i) {
+    out.push_back(&m_module.entry_points[i]);
+  }
+  return out;
+}
+
+inline const char* ShaderModule::DescriptorTypeName(SpvReflectDescriptorType type) {
+  switch (type) {
+    case SPV_REFLECT_DESCRIPTOR_TYPE_SAMPLER:                           return "sampler";
+    case SPV_REFLECT_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER:            return "combined_image_sampler";
+    case SPV_REFLECT_DESCRIPTOR_TYPE_SAMPLED_IMAGE:                     return "sampled_image";
+    case SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_IMAGE:                     return "storage_image";
+    case SPV_REFLECT_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER:              return "uniform_texel_buffer";
+    case SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER:              return "storage_texel_buffer";
+    case SPV_REFLECT_DESCRIPTOR_TYPE_UNIFORM_BUFFER:                    return "uniform_buffer";
+    case SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_BUFFER:                    return "storage_buffer";
+    case SPV_REFLECT_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC:            return "uniform_buffer_dynamic";
+    case SPV_REFLECT_DESCRIPTOR_TYPE_STORAGE_BUFFER_DYNAMIC:            return "storage_buffer_dynamic";
+    case SPV_REFLECT_DESCRIPTOR_TYPE_INPUT_ATTACHMENT:                  return "input_attachment";
+    case SPV_REFLECT_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR:        return "acceleration_structure";
+    case SPV_REFLECT_DESCRIPTOR_TYPE_TENSOR_ARM:                        return "tensor";
+    default:                                                            return "unknown";
+  }
+}
+
+inline const char* ShaderModule::ResourceTypeName(SpvReflectResourceType type) {
+  switch (type) {
+    case SPV_REFLECT_RESOURCE_FLAG_SAMPLER:   return "sampler";
+    case SPV_REFLECT_RESOURCE_FLAG_CBV:       return "cbv";
+    case SPV_REFLECT_RESOURCE_FLAG_SRV:       return "srv";
+    case SPV_REFLECT_RESOURCE_FLAG_UAV:       return "uav";
+    default:                                  return "unknown";
+  }
+}
+
+inline const char* ShaderModule::ShaderStageName(SpvReflectShaderStageFlagBits stage) {
+  switch (stage) {
+    case SPV_REFLECT_SHADER_STAGE_VERTEX_BIT:                  return "vertex";
+    case SPV_REFLECT_SHADER_STAGE_TESSELLATION_CONTROL_BIT:    return "tessellation_control";
+    case SPV_REFLECT_SHADER_STAGE_TESSELLATION_EVALUATION_BIT: return "tessellation_evaluation";
+    case SPV_REFLECT_SHADER_STAGE_GEOMETRY_BIT:                return "geometry";
+    case SPV_REFLECT_SHADER_STAGE_FRAGMENT_BIT:                return "fragment";
+    case SPV_REFLECT_SHADER_STAGE_COMPUTE_BIT:                 return "compute";
+    case SPV_REFLECT_SHADER_STAGE_TASK_BIT_NV:                 return "task_nv";
+    case SPV_REFLECT_SHADER_STAGE_MESH_BIT_NV:                 return "mesh_nv";
+    case SPV_REFLECT_SHADER_STAGE_RAYGEN_BIT_KHR:              return "raygen";
+    case SPV_REFLECT_SHADER_STAGE_ANY_HIT_BIT_KHR:             return "any_hit";
+    case SPV_REFLECT_SHADER_STAGE_CLOSEST_HIT_BIT_KHR:         return "closest_hit";
+    case SPV_REFLECT_SHADER_STAGE_MISS_BIT_KHR:                return "miss";
+    case SPV_REFLECT_SHADER_STAGE_INTERSECTION_BIT_KHR:        return "intersection";
+    case SPV_REFLECT_SHADER_STAGE_CALLABLE_BIT_KHR:            return "callable";
+    default:                                                   return "unknown";
+  }
 }
 
 } // namespace spv_reflect
